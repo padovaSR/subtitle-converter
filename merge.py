@@ -101,28 +101,28 @@ def FixSubGaps(inlist, mingap):
         start_2 = mTime(sub2.start)
         gap = start_2 - end_1
 
-        # Handle overlap by adjusting start_2
-        if start_2 < end_1:
+        if gap < 0:
             overlaps += 1
-            # Adjust start of the second subtitle to halfway through the overlap
-            start_2 = end_1 + (end_1 - start_2) / 2
-            sub2 = Subtitle(sub2.index, DT.timedelta(milliseconds=start_2), sub2.end, sub2.content)
-        
-        # Handle small gaps
-        if gap < mingap:
-            gaps += 1
-            # Calculate adjustments to fill the gap
-            adjust_end_1 = end_1 + (gap * 0.7)  # 70% adjustment to sub1 end time
-            adjust_start_2 = start_2 - (gap * 0.3)  # 30% adjustment to sub2 start time
+        if gap >= mingap:
+            return sub1, sub2
 
-            # Ensure adjusted times do not cause overlaps
-            if adjust_end_1 >= adjust_start_2:
-                adjust_end_1 = (end_1 + start_2) / 2  # Split the difference
-                adjust_start_2 = adjust_end_1 + mingap
+        # Each cue needs at least one millisecond to survive SRT serialization.
+        earliest_end = max(mTime(sub1.start) + 1, start_2 - mingap)
+        latest_end = min(end_1, mTime(sub2.end) - 1 - mingap)
+        if earliest_end > latest_end:
+            return sub1, sub2
 
-            # Update subtitle timings
-            sub1 = Subtitle(sub1.index, sub1.start, DT.timedelta(milliseconds=adjust_end_1), sub1.content)
-            sub2 = Subtitle(sub2.index, DT.timedelta(milliseconds=adjust_start_2), sub2.end, sub2.content)
+        gaps += 1
+        preferred_end = end_1 - round((mingap - gap) * 0.7)
+        adjusted_end = min(max(preferred_end, earliest_end), latest_end)
+        sub1 = Subtitle(
+            sub1.index, sub1.start, DT.timedelta(milliseconds=adjusted_end),
+            sub1.content, sub1.proprietary,
+        )
+        sub2 = Subtitle(
+            sub2.index, DT.timedelta(milliseconds=adjusted_end + mingap), sub2.end,
+            sub2.content, sub2.proprietary,
+        )
 
         return sub1, sub2
 
