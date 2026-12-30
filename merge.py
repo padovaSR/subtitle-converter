@@ -97,33 +97,46 @@ def FixSubGaps(inlist, mingap):
         nonlocal gaps
         nonlocal overlaps
 
+        # Calculate current gap
+        start_1 = mTime(sub1.start)
         end_1 = mTime(sub1.end)
         start_2 = mTime(sub2.start)
-        gap = start_2 - end_1
-
-        # Handle overlap by adjusting start_2
-        if start_2 < end_1:
-            overlaps += 1
-            # Adjust start of the second subtitle to halfway through the overlap
-            start_2 = end_1 + (end_1 - start_2) / 2
-            sub2 = Subtitle(sub2.index, DT.timedelta(milliseconds=start_2), sub2.end, sub2.content)
+        end_2 = mTime(sub2.end)
         
-        # Handle small gaps
-        if gap < mingap:
+        gap = start_2 - end_1
+        
+        if gap < 0:
+            overlaps += 1
+        elif gap < mingap:
             gaps += 1
-            # Calculate adjustments to fill the gap
-            adjust_end_1 = end_1 + (gap * 0.7)  # 70% adjustment to sub1 end time
-            adjust_start_2 = start_2 - (gap * 0.3)  # 30% adjustment to sub2 start time
-
-            # Ensure adjusted times do not cause overlaps
-            if adjust_end_1 >= adjust_start_2:
-                adjust_end_1 = (end_1 + start_2) / 2  # Split the difference
-                adjust_start_2 = adjust_end_1 + mingap
-
+        
+        if gap < mingap:
+        
+            # Calculate required adjustment
+            correction = mingap - gap
+        
+            # Available shortening without making subtitles empty
+            capacity_1 = max(0, end_1 - start_1 - 1)
+            capacity_2 = max(0, end_2 - start_2 - 1)
+        
+            # Distribute adjustment (70:30)
+            move_1 = min(correction * 0.7, capacity_1)
+            move_2 = min(correction * 0.3, capacity_2)
+        
+            # Redistribute any remaining adjustment
+            remaining = correction - move_1 - move_2
+        
+            extra_1 = min(remaining, capacity_1 - move_1)
+            move_1 += extra_1
+            remaining -= extra_1
+        
+            extra_2 = min(remaining, capacity_2 - move_2)
+            move_2 += extra_2
+        
             # Update subtitle timings
-            sub1 = Subtitle(sub1.index, sub1.start, DT.timedelta(milliseconds=adjust_end_1), sub1.content)
-            sub2 = Subtitle(sub2.index, DT.timedelta(milliseconds=adjust_start_2), sub2.end, sub2.content)
-
+            sub1 = Subtitle(sub1.index, sub1.start, DT.timedelta(milliseconds=end_1 - move_1), sub1.content)
+            sub2 = Subtitle(sub2.index,DT.timedelta(milliseconds=start_2 + move_2), sub2.end, sub2.content)        
+        
         return sub1, sub2
 
     try:
